@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Day 2: Async Task Queues + Django Fix</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Base Component Styling */
+        .component {
+            min-height: 60px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            transition: all 0.3s ease-in-out;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+            border: 2px solid;
+            position: relative;
+            padding: 1rem 1.5rem;
+        }
+
+        /* Keyframes for animation */
+        @keyframes pulse-blue {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            70% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { transform: scale(1); }
+        }
+        @keyframes pulse-green {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+            70% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+            100% { transform: scale(1); }
+        }
+        @keyframes pulse-red {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { transform: scale(1); }
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .animate-active-blue { animation: pulse-blue 0.8s ease-out; }
+        .animate-active-green { animation: pulse-green 0.8s ease-out; }
+        .animate-active-red { animation: pulse-red 0.8s ease-out; }
+        .spinner {
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+        
+        /* Code block styling */
+        pre {
+            background-color: #1f2937; /* gray-900 */
+            color: #d1d5db; /* gray-300 */
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.875rem;
+        }
+        pre .comment { color: #6b7280; } /* gray-500 */
+        pre .keyword { color: #c084fc; } /* purple-400 */
+        pre .string { color: #a5b4fc; } /* indigo-300 */
+        pre .function { color: #60a5fa; } /* blue-400 */
+        pre .decorator { color: #f0abfc; } /* fuchsia-300 */
+        pre .variable { color: #f87171; } /* red-400 */
+
+    </style>
+</head>
+<body class="bg-gray-100 p-6 sm:p-10 flex flex-col items-center min-h-screen font-sans">
+
+    <div class="canvas-container bg-white p-6 sm:p-10 rounded-xl shadow-2xl w-full max-w-5xl flex flex-col items-center">
+        <h1 class="text-3xl font-extrabold text-indigo-700 mb-8 text-center">Day 2: Asynchronous Task Queues (Celery)</h1>
+        
+        <!-- LESSON THEORY SECTION -->
+        <div class="theory-section w-full mb-10 p-6 bg-gray-50 rounded-lg border border-gray-200 text-left">
+            <h2 class="text-2xl font-bold text-indigo-600 mb-4">📘 Core Concept: Asynchronous Task Queues</h2>
+            <p class="mb-4 text-gray-700">
+                **Synchronous (Sync)** tasks are "blocking." When a user makes a request (e.g., "Sign Up"), the web server must do *all* the work (1. Create user, 2. Send email, 3. Update logs) before it can send a "Success!" response. If sending the email takes 5 seconds, the user is staring at a loading spinner for 5 seconds.
+            </p>
+            <p class="mb-4 text-gray-700">
+                **Asynchronous (Async)** tasks are "non-blocking." The web server does only the *fast* work (1. Create user) and "offloads" the slow work (2. Send email) to a background system. This system is called a **Task Queue**.
+            </p>
+            <ul class="list-disc list-inside text-gray-700 space-y-2">
+                <li><strong>Broker (e.g., Redis, RabbitMQ):</strong> A message service that holds the list of "to-do" jobs.</li>
+                <li><strong>Task Queue (e.g., Celery):</strong> The framework that defines and manages the jobs.</li>
+                <li><strong>Worker:** A separate process that runs on your server, picks up jobs from the Broker, and executes them in the background.</li>
+            </ul>
+
+            <h3 class="text-xl font-bold text-indigo-600 mt-6 mb-3">🎯 Learning Objectives (rseedh mode)</h3>
+            <div class="grid sm:grid-cols-2 gap-3 text-sm">
+                <p class="text-gray-700"><span class="font-bold text-green-700">R</span>ecognize slow, blocking (synchronous) tasks that degrade user experience.</p>
+                <p class="text-gray-700"><span class="font-bold text-green-700">S</span>pecify the roles of a Task Queue (Celery) and a Broker (Redis).</p>
+                <p class="text-gray-700"><span class="font-bold text-green-700">E</span>xplain how decoupling slow tasks improves web server (Gunicorn) throughput.</p>
+                <p class="text-gray-700"><span class="font-bold text-green-700">E</span>xamine the "request-response" lifecycle in both sync and async models.</p>
+                <p class="text-gray-700"><span class="font-bold text-green-700">D</span>emonstrate how to call a Celery task from a Django view using `.delay()_`.</p>
+                <p class="text-gray-700"><span class="font-bold text-green-700">H</span>andle long-running processes (email, reports, image processing) without blocking the user.</p>
+            </div>
+        </div>
+        <!-- END LESSON THEORY SECTION -->
+
+        <!-- DJANGO FIX SECTION -->
+        <div class="django-fix w-full mb-10 p-6 bg-blue-50 rounded-lg border border-blue-200 text-left">
+            <h2 class="text-2xl font-bold text-blue-700 mb-4">🛠️ The Django "Fix": Using Celery for Slow Tasks</h2>
+            <p class="mb-4 text-gray-700">
+                <strong>The Problem:</strong> Your user sign-up view is slow because it sends a welcome email.
+            </p>
+            <pre><span class="comment"># views.py (SLOW VERSION)</span>
+<span class="keyword">def</span> <span class="function">register_user</span>(request):
+    <span class="comment"># ... create user logic ...</span>
+    
+    <span class="comment"># This line BLOCKS the user for 5 seconds!</span>
+    <span class="variable">time.sleep</span>(5) 
+    <span class="variable">send_mail</span>(<span class="string">'Welcome!'</span>, ..., [<span class="variable">user.email</span>])
+    
+    <span class="keyword">return</span> <span class="function">HttpResponse</span>(<span class="string">'Success! Check your email.'</span>)
+</pre>
+            <p class="my-4 text-gray-700">
+                <strong>The Fix:</strong> We install **Celery** and a broker like **Redis**. We move the slow code into a "task" and call it asynchronously.
+            </p>
+            
+            <h3 class="text-lg font-semibold text-blue-800 mt-6 mb-2">1. Define the Task (`tasks.py`)</h3>
+            <pre><span class="keyword">from</span> celery <span class="keyword">import</span> shared_task
+<span class="keyword">from</span> django.core.mail <span class="keyword">import</span> send_mail
+<span class="keyword">import</span> time
+
+<span class="decorator">@shared_task</span>
+<span class="keyword">def</span> <span class="function">send_welcome_email_task</span>(<span class="variable">user_email</span>):
+    <span class="comment"># This now runs in the background on a Celery worker</span>
+    <span class="variable">time.sleep</span>(5) <span class="comment"># The slow part</span>
+    <span class="variable">send_mail</span>(<span class="string">'Welcome!'</span>, ..., [<span class="variable">user_email</span>])
+    <span class="keyword">return</span> <span class="string">"Email sent!"</span>
+</pre>
+
+            <h3 class="text-lg font-semibold text-blue-800 mt-6 mb-2">2. Call Task from View (`views.py`)</h3>
+            <pre><span class="keyword">from</span> .tasks <span class="keyword">import</span> send_welcome_email_task
+
+<span class="keyword">def</span> <span class="function">register_user_fast</span>(request):
+    <span class="comment"># ... create user logic ...</span>
+    <span class="variable">user_email</span> = request.POST[<span class="string">'email'</span>]
+    
+    <span class="comment"># This line is INSTANT. It just adds a job to the Redis queue.</span>
+    <span class="function">send_welcome_email_task.delay</span>(<span class="variable">user_email</span>) 
+    
+    <span class="comment"># The user gets this response immediately!</span>
+    <span class="keyword">return</span> <span class="function">HttpResponse</span>(<span class="string">'Success! Check your email.'</span>)
+</pre>
+            <h3 class="text-lg font-semibold text-blue-800 mt-6 mb-2">3. Run the Worker</h3>
+            <p class="mb-2 text-gray-700">In a separate terminal, you must run the Celery worker process:</p>
+            <pre>$ <span class="variable">celery</span> -A your_project_name <span class="variable">worker</span> -l info
+</pre>
+        </div>
+        <!-- END DJANGO FIX SECTION -->
+
+
+        <!-- INTERACTIVE DIAGRAM -->
+        <div class="w-full p-6 bg-gray-50 rounded-lg border border-gray-200">
+            <h2 class="text-2xl font-bold text-center text-indigo-600 mb-6">Interactive Diagram: Sync vs. Async</h2>
+            
+            <div class="flex flex-col items-center mb-6 p-4 bg-gray-100 border-l-4 border-gray-400 rounded-lg w-full" id="status-box">
+                <div id="status-message" class="text-lg font-bold text-gray-700">Ready. Click a button to simulate a request.</div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-4 mb-10">
+                <button id="btn-sync" onclick="simulateSync()" class="flex-1 py-3 px-6 bg-red-600 text-white font-bold text-lg rounded-lg hover:bg-red-700 transition duration-200 shadow-lg transform hover:scale-105 flex items-center justify-center gap-2">
+                    <span id="spinner-sync" class="hidden spinner"></span>
+                    Simulate SYNC Request (Slow)
+                </button>
+                <button id="btn-async" onclick="simulateAsync()" class="flex-1 py-3 px-6 bg-green-600 text-white font-bold text-lg rounded-lg hover:bg-green-700 transition duration-200 shadow-lg transform hover:scale-105 flex items-center justify-center gap-2">
+                    <span id="spinner-async" class="hidden spinner"></span>
+                    Simulate ASYNC Request (Fast)
+                </button>
+            </div>
+
+            <!-- Architecture Diagram -->
+            <div class="grid grid-cols-3 gap-4 w-full items-center">
+                <!-- Col 1: Client -->
+                <div class="flex flex-col items-center">
+                    <div id="client" class="component bg-blue-100 text-blue-800 border-blue-400 w-full">Client (Browser)</div>
+                </div>
+                
+                <!-- Col 2: Django -->
+                <div class="flex flex-col items-center">
+                    <div id="django" class="component bg-gray-100 text-gray-800 border-gray-400 w-full">Django (Gunicorn)</div>
+                </div>
+
+                <!-- Col 3: Background -->
+                <div class="flex flex-col items-center space-y-4">
+                    <div id="redis" class="component bg-red-100 text-red-800 border-red-400 w-full">Redis (Broker)</div>
+                    <div id="celery" class="component bg-purple-100 text-purple-800 border-purple-400 w-full">Celery Worker</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const statusMsg = document.getElementById('status-message');
+        const client = document.getElementById('client');
+        const django = document.getElementById('django');
+        const redis = document.getElementById('redis');
+        const celery = document.getElementById('celery');
+        const btnSync = document.getElementById('btn-sync');
+        const btnAsync = document.getElementById('btn-async');
+        const spinnerSync = document.getElementById('spinner-sync');
+        const spinnerAsync = document.getElementById('spinner-async');
+
+        function resetAll() {
+            [client, django, redis, celery].forEach(el => el.classList.remove('animate-active-blue', 'animate-active-green', 'animate-active-red'));
+            btnSync.disabled = false;
+            btnAsync.disabled = false;
+            spinnerSync.classList.add('hidden');
+            spinnerAsync.classList.add('hidden');
+        }
+
+        function simulateSync() {
+            resetAll();
+            btnSync.disabled = true;
+            btnAsync.disabled = true;
+            spinnerSync.classList.remove('hidden');
+            statusMsg.textContent = "Request sent... waiting for Django...";
+            
+            // 1. Client -> Django
+            client.classList.add('animate-active-blue');
+            
+            setTimeout(() => {
+                django.classList.add('animate-active-red');
+                statusMsg.textContent = "Django is BLOCKED, processing slow task (5s)...";
+            }, 500);
+
+            // 2. Django is stuck
+            setTimeout(() => {
+                client.classList.add('animate-active-green');
+                django.classList.remove('animate-active-red');
+                django.classList.add('animate-active-green');
+                statusMsg.textContent = "Success! (After 5 long seconds)";
+                resetAll();
+            }, 5500); // 5s delay + 0.5s initial
+        }
+
+        function simulateAsync() {
+            resetAll();
+            btnSync.disabled = true;
+            btnAsync.disabled = true;
+            spinnerAsync.classList.remove('hidden');
+            statusMsg.textContent = "Request sent... waiting for Django...";
+
+            // 1. Client -> Django
+            client.classList.add('animate-active-blue');
+            
+            setTimeout(() => {
+                django.classList.add('animate-active-green');
+                statusMsg.textContent = "Django gets request, offloads task to Redis...";
+            }, 500);
+
+            // 2. Django -> Redis AND Django -> Client (FAST)
+            setTimeout(() => {
+                redis.classList.add('animate-active-blue');
+                client.classList.add('animate-active-green');
+                statusMsg.textContent = "Success! (Response sent to user in < 1s)";
+                spinnerAsync.classList.add('hidden');
+            }, 1000);
+
+            // 3. Redis -> Celery (Background)
+            setTimeout(() => {
+                redis.classList.remove('animate-active-blue');
+                celery.classList.add('animate-active-red');
+                statusMsg.textContent = "BACKGROUND: Celery worker picked up the task.";
+            }, 2000);
+
+            // 4. Celery finishes
+            setTimeout(() => {
+                celery.classList.remove('animate-active-red');
+                celery.classList.add('animate-active-green');
+                statusMsg.textContent = "BACKGROUND: Celery finished task. (User was not blocked)";
+                btnSync.disabled = false;
+                btnAsync.disabled = false;
+            }, 5000); // 3s "work" + 2s setup
+        }
+    </script>
+</body>
+</html>
